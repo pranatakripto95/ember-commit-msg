@@ -1,36 +1,66 @@
-import { existsSync, mkdirSync, writeFileSync } from "node:fs";
-import { dirname } from "node:path";
-
-// Ember Commit Msg — the Monday Morning Commit Message.
+// Ember Commit Msg — The Monday Morning Commit Message.
 //
-// The joke, assembled from its beats so each piece stays legible:
-// a Friday 5pm deploy (the cause), a revert (the commit's voice),
-// and the Monday discovery that every production user is now null.
-// No network, no randomness, no clock: the same bytes every run.
+// One deadpan sentence for the make.fun bounty: the Friday 5pm deploy
+// went out, the weekend passed, and on Monday morning the revert writes
+// itself — every production user has quietly become null.
+//
+// This program builds that sentence from its three beats (the revert,
+// the cause, the damage), checks it against the competition gate, and
+// writes it to /output/entry.txt. No network, no clock, no randomness:
+// the same 50 bytes on every run.
+
+import { mkdirSync, readFileSync, writeFileSync } from "node:fs";
+import { dirname } from "node:path";
 
 const OUT_PATH = "/output/entry.txt";
 
-function buildLine(): string {
-  const action = "revert";
-  const when = "friday 5pm deploy";
-  const fallout = "prod users are now null";
-  return [action, when + ":", fallout].join(" ");
+// The three beats of the joke, kept apart so each stays readable.
+const BEATS = {
+  verdict: "revert",
+  cause: "friday 5pm deploy",
+  damage: "prod users are now null",
+} as const;
+
+function composeLine(): string {
+  // "revert friday 5pm deploy: prod users are now null" — 49 chars.
+  return `${BEATS.verdict} ${BEATS.cause}: ${BEATS.damage}`;
+}
+
+function checkGate(line: string): void {
+  // Competition gate: 1–200 characters, a single line, not blank.
+  const len = [...line].length;
+  if (len < 1 || len > 200) {
+    throw new Error(`entry must be 1-200 chars, got ${len}`);
+  }
+  if (line.includes("\n") || line.includes("\r")) {
+    throw new Error("entry must be exactly one line");
+  }
+  if (line.trim().length === 0) {
+    throw new Error("entry must not be only whitespace");
+  }
+  if (line !== line.trim()) {
+    throw new Error("entry must not start or end with whitespace");
+  }
 }
 
 function main(): void {
-  const line = buildLine();
+  const line = composeLine();
+  checkGate(line);
 
-  // Gate shape, checked before writing: one line, 1-200 chars, not blank.
-  if (line.length < 1 || line.length > 200) {
-    throw new Error(`entry line must be 1-200 chars, got ${line.length}`);
-  }
-  if (line.trim().length === 0 || line.includes("\n")) {
-    throw new Error("entry line must be a single non-blank line");
-  }
+  mkdirSync(dirname(OUT_PATH), { recursive: true });
+  writeFileSync(OUT_PATH, `${line}\n`, "utf8");
 
-  const dir = dirname(OUT_PATH);
-  if (!existsSync(dir)) mkdirSync(dir, { recursive: true });
-  writeFileSync(OUT_PATH, line + "\n", { encoding: "utf8" });
+  // Read it back: the file on disk must be exactly the line plus newline,
+  // and its byte length must be the line's bytes plus the one newline.
+  const back = readFileSync(OUT_PATH, "utf8");
+  if (back !== `${line}\n`) {
+    throw new Error("verification failed: /output/entry.txt mismatch");
+  }
+  const bytes = Buffer.byteLength(back, "utf8");
+  if (bytes !== Buffer.byteLength(line, "utf8") + 1) {
+    throw new Error(`verification failed: expected ${line.length + 1} bytes, got ${bytes}`);
+  }
+  console.log(`wrote ${[...line].length} chars / ${bytes} bytes to ${OUT_PATH}`);
 }
 
 main();
